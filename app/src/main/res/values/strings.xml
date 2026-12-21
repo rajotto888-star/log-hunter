@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Log Hunter</string>
+    <string name="setup_wizard">Setup Wizard</string>
+    <string name="grant_permission">Grant</string>
+    <string name="skip">Skip</string>
+    <string name="continue_btn">Continue</string>
+</resources>

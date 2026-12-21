@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Exclude sensitive databases and preferences -->
+    <exclude domain="database" path="archive.db" />
+    <exclude domain="database" path="archive.db-shm" />
+    <exclude domain="database" path="archive.db-wal" />
+    <exclude domain="sharedpref" path="vault_preferences.xml" />
+    <exclude domain="sharedpref" path="biometric_preferences.xml" />
+    <exclude domain="sharedpref" path="sync_preferences.xml" />
+    <exclude domain="sharedpref" path="security_preferences.xml" />
+    <!-- Include non-sensitive app preferences -->
+    <include domain="sharedpref" path="ui_preferences.xml" />
+    <include domain="sharedpref" path="viewer_preferences.xml" />
+    <!-- Include files directory (JSONL exports) but exclude encryption keys -->
+    <include domain="file" path="exports/" />
+    <exclude domain="file" path="keys/" />
+    <exclude domain="file" path="crypto/" />
+</full-backup-content>
