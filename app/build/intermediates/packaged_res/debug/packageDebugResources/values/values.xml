@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#1A237E</color>
+    <string name="app_name">Log Hunter</string>
+    <string name="continue_btn">Continue</string>
+    <string name="grant_permission">Grant</string>
+    <string name="setup_wizard">Setup Wizard</string>
+    <string name="skip">Skip</string>
+    <style name="Theme.ArchiveApp" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:colorPrimary">@color/primary</item>
+    </style>
+</resources>
