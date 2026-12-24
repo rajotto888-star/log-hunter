@@ -29,15 +29,20 @@ class NotificationArchiverService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val packageName = sbn.packageName
-        val extras = sbn.notification.extras
-        val title = extras.getString("android.title") ?: "Unknown"
-        val text = extras.getCharSequence("android.text")?.toString() ?: ""
+        try {
+            val packageName = sbn.packageName
+            val extras = sbn.notification.extras
+            val title = extras.getString("android.title") ?: "Unknown"
+            val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
-        val allowedApps = listOf("com.whatsapp", "org.telegram.messenger", "com.facebook.orca")
+            val allowedApps = listOf("com.whatsapp", "org.telegram.messenger", "com.facebook.orca")
 
-        if (packageName in allowedApps && text.isNotEmpty()) {
-            archiveNotification(packageName, title, text)
+            if (packageName in allowedApps && text.isNotEmpty()) {
+                archiveNotification(packageName, title, text)
+            }
+        } catch (e: Exception) {
+            // A malformed notification from any app must never crash the listener
+            Log.e("ArchiveApp", "onNotificationPosted failed: ${e.message}")
         }
     }
 

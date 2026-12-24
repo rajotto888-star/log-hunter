@@ -6,7 +6,9 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.yourname.archiveapp.feature.security.DeviceAdminReceiver
 
@@ -15,7 +17,9 @@ data class PermissionItem(
     val label: String,
     val detail: String,
     val granted: Boolean,
-    val required: Boolean
+    val required: Boolean,
+    /** true = in-app runtime dialog works (requestPermissions). false = dedicated system screen needed. */
+    val inApp: Boolean
 )
 
 class PermissionChecker(private val context: Context) {
@@ -26,7 +30,7 @@ class PermissionChecker(private val context: Context) {
         val pkg = context.packageName
 
         fun opMode(op: String): Boolean {
-            val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 appOps.unsafeCheckOpNoThrow(op, android.os.Process.myUid(), pkg)
             } else {
                 @Suppress("DEPRECATION")
@@ -38,39 +42,68 @@ class PermissionChecker(private val context: Context) {
         fun permGranted(perm: String): Boolean =
             ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 
+        val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(context).contains(pkg)
+
         return listOf(
             PermissionItem(
                 "usage_stats", "Usage Access", "Track app open/close",
-                opMode(AppOpsManager.OPSTR_GET_USAGE_STATS), required = true
+                opMode(AppOpsManager.OPSTR_GET_USAGE_STATS), required = true, inApp = false
             ),
             PermissionItem(
                 "notification", "Notification Access", "Capture messages from apps",
-                opMode("android:get_usage_stats"), required = true // approximate for listener
+                listenerEnabled, required = true, inApp = false
             ),
             PermissionItem(
                 "sms", "SMS Access", "Archive SMS",
-                permGranted(Manifest.permission.RECEIVE_SMS), required = true
+                permGranted(Manifest.permission.RECEIVE_SMS) || permGranted(Manifest.permission.READ_SMS),
+                required = true, inApp = true
             ),
             PermissionItem(
                 "call_log", "Call History", "Archive call log",
-                permGranted(Manifest.permission.READ_CALL_LOG), required = true
+                permGranted(Manifest.permission.READ_CALL_LOG), required = true, inApp = true
             ),
             PermissionItem(
                 "location", "Location", "Panic mode GPS beacon",
-                permGranted(Manifest.permission.ACCESS_FINE_LOCATION), required = true
+                permGranted(Manifest.permission.ACCESS_FINE_LOCATION), required = true, inApp = true
             ),
             PermissionItem(
                 "device_admin", "Device Admin", "App hiding / remote wipe",
                 dpm.isAdminActive(ComponentName(context, DeviceAdminReceiver::class.java)),
-                required = false
+                required = false, inApp = false
             ),
             PermissionItem(
                 "post_notifications", "Alerts", "Show Log Hunter notifications",
-                android.os.Build.VERSION.SDK_INT < 33 || permGranted(Manifest.permission.POST_NOTIFICATIONS),
-                required = false
+                Build.VERSION.SDK_INT < 33 || permGranted(Manifest.permission.POST_NOTIFICATIONS),
+                required = false, inApp = true
             )
         )
     }
+
+    /** Permissions for one item that can be requested in-app (runtime dialog). */
+    fun requestableFor(key: String): List<String> = when (key) {
+        "sms" -> listOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+        "call_log" -> listOf(Manifest.permission.READ_CALL_LOG)
+        "location" -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        "post_notifications" ->
+            if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+        else -> emptyList()
+    }
+
+    /** All in-app requestable permissions that are still missing — for one-click GRANT ALL. */
+    fun pendingRequestablePermissions(): List<String> {
+        val pending = mutableListOf<String>()
+        for (key in listOf("sms", "call_log", "location", "post_notifications")) {
+            for (perm in requestableFor(key)) {
+                if (ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED) {
+                    if (perm !in pending) pending.add(perm)
+                }
+            }
+        }
+        return pending
+    }
+
+    /** All in-app items not yet granted, so GRANT ALL can open their dialogs in sequence. */
+    fun pendingInAppKeys(): List<String> = checkAll().filter { it.inApp && !it.granted }.map { it.key }
 
     fun intentFor(key: String): Pair<String, String?> = when (key) {
         "usage_stats" -> Settings.ACTION_USAGE_ACCESS_SETTINGS to null

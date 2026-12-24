@@ -11,11 +11,15 @@ import android.util.Log
 class PanicSmsReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (Telephony.Sms.Intents.SMS_RECEIVED_ACTION != intent.action) return
-
-        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-        for (message in messages) {
-            processMessage(context, message)
+        val action = intent.action ?: return
+        if (Telephony.Sms.Intents.SMS_RECEIVED_ACTION != action) return
+        try {
+            val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+            for (message in messages) {
+                processMessage(context, message)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Panic SMS processing failed: ${e.message}", e)
         }
     }
 

@@ -117,6 +117,12 @@
             </intent-filter>
         </service>
 
+        <!-- Silent keep-alive foreground service (OEM-killer resilience, IMPORTANCE_MIN) -->
+        <service
+            android:name=".core.service.KeepAliveService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
         <!-- Device Admin Receiver (App Hiding, Remote Wipe) -->
         <receiver
             android:name=".feature.security.DeviceAdminReceiver"

@@ -16,9 +16,13 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> onBootCompleted(context)
-            Intent.ACTION_LOCKED_BOOT_COMPLETED -> onLockedBootCompleted(context)
+        try {
+            when (intent.action) {
+                Intent.ACTION_BOOT_COMPLETED -> onBootCompleted(context)
+                Intent.ACTION_LOCKED_BOOT_COMPLETED -> onLockedBootCompleted(context)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Boot receiver failed: ${e.message}", e)
         }
     }
 
