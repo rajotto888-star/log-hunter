@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ArchiveApp" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:colorPrimary">@color/primary</item>
+    <!-- Material 3 Dark theme for Log Hunter -->
+    <style name="Theme.ArchiveApp" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/m3_surface</item>
+        <item name="android:statusBarColor">@color/m3_surface</item>
+        <item name="android:navigationBarColor">@color/m3_surface</item>
+        <item name="android:colorPrimary">@color/m3_primary</item>
     </style>
 </resources>

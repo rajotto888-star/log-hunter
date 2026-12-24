@@ -8,12 +8,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class UsageStatsTracker @Inject constructor(
-    context: Context,
+    @ApplicationContext context: Context,
     private val archiveDao: ArchiveDao
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)

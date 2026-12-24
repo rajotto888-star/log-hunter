@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#1A237E</color>
+    <!-- Material 3 Dark standard tokens -->
+    <color name="m3_surface">#1C1B1F</color>
+    <color name="m3_surface_variant">#2B292D</color>
+    <color name="m3_on_surface">#E6E0E9</color>
+    <color name="m3_on_surface_variant">#CAC4D0</color>
+    <color name="m3_primary">#D0BCFF</color>
+    <color name="m3_primary_container">#4F378B</color>
+    <color name="m3_accent">#00C5B4</color>
+    <color name="m3_error">#F2B8B5</color>
+    <color name="m3_success">#7DD97D</color>
+    <color name="m3_warning">#FFD79E</color>
+    <color name="primary">#D0BCFF</color>
 </resources>
