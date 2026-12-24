@@ -43,6 +43,7 @@ class VaultController @Inject constructor(
     private val KEY_DOWNLOAD_TRACKER = booleanPreferencesKey("download_tracker_enabled")
     private val KEY_AUTO_SYNC = booleanPreferencesKey("auto_sync_enabled")
     private val KEY_SYNC_INTERVAL_MIN = intPreferencesKey("sync_interval_minutes")
+    private val KEY_STOLEN_MODE = booleanPreferencesKey("stolen_mode_enabled")
 
     val allSettings: Flow<Map<String, Any>> = dataStore.data
         .catch { emit(emptyPreferences()) }
@@ -58,6 +59,7 @@ class VaultController @Inject constructor(
                 "app_usage_tracker" to (prefs[KEY_APP_USAGE_TRACKER] ?: false),
                 "download_tracker" to (prefs[KEY_DOWNLOAD_TRACKER] ?: false),
                 "auto_sync" to (prefs[KEY_AUTO_SYNC] ?: true),
+                "stolen_mode" to (prefs[KEY_STOLEN_MODE] ?: false),
                 "device_admin_active" to isDeviceAdminActive()
             )
         }
@@ -118,6 +120,18 @@ class VaultController @Inject constructor(
         scope.launch { dataStore.edit { it[KEY_AUTO_SYNC] = enabled } }
     }
 
+    fun setStolenMode(enabled: Boolean) {
+        scope.launch {
+            dataStore.edit { it[KEY_STOLEN_MODE] = enabled }
+        }
+        // Persist to security_prefs so the static receiver-side gate can read it.
+        context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("stolen_mode", enabled).apply()
+        if (enabled && !isDeviceAdminActive()) {
+            Log.i(TAG, "Stolen mode enabled but device admin not active")
+        }
+    }
+
     fun setSyncIntervalMinutes(minutes: Int) {
         scope.launch { dataStore.edit { it[KEY_SYNC_INTERVAL_MIN] = minutes } }
     }
@@ -153,6 +167,37 @@ class VaultController @Inject constructor(
     suspend fun getAllSettings(): Map<String, Any> = allSettings.first()
 
     companion object {
+        private const val TAG = "VaultController"
+
+        /** Theft lock: true when the owner has marked the device as stolen. */
+        @JvmStatic
+        fun isStolenModeEnabled(context: Context): Boolean =
+            context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE)
+                .getBoolean("stolen_mode", false)
+
+        /**
+         * Theft lock: called from DeviceAdminReceiver.onDisabled when admin is
+         * removed while in stolen mode. Re-hides the launcher and re-locks the
+         * device so a thief cannot strip the admin and then uninstall/decode.
+         */
+        @JvmStatic
+        fun onDeviceAdminDisabledInStolenMode(context: Context) {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            // Re-lock immediately so the device is not left in a usable state.
+            runCatching { dpm.lockNow() }
+            // Hide the app icon via package manager so it cannot be found easily.
+            val pm = context.packageManager
+            val main = ComponentName(context, MainActivity::class.java)
+            runCatching {
+                pm.setComponentEnabledSetting(
+                    main,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            Log.w(TAG, "Stolen mode: admin removed -> re-locked & app icon hidden")
+        }
+
         @JvmStatic
         fun onDeviceAdminEnabled(context: Context) {
             context.getSharedPreferences("vault_preferences", Context.MODE_PRIVATE)

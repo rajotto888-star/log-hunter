@@ -26,12 +26,14 @@ android {
         compose = true
     }
 
+    // Signing credentials come from CI secrets / local environment.
+    // Never hardcode store passwords in the repo.
     signingConfigs {
         create("release") {
-            storeFile = file("release-keystore.jks")
-            storePassword = "loghunter123"
-            keyAlias = "loghunter"
-            keyPassword = "loghunter123"
+            storeFile = file(System.getenv("KEYSTORE_PATH") ?: "release-keystore.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: (project.findProperty("storePassword") as String?)
+            keyAlias = System.getenv("KEY_ALIAS") ?: "loghunter"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: (project.findProperty("keyPassword") as String?)
         }
     }
 
@@ -51,7 +53,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs["release"]
+            // Sign only when credentials are provided; otherwise fall back to
+            // the default (unsigned) config so the release APK is not signed
+            // with a password baked into the repo.
+            signingConfig =
+                if ((System.getenv("KEYSTORE_PASSWORD") ?: (project.findProperty("storePassword") as String?)) != null) {
+                    signingConfigs["release"]
+                } else {
+                    signingConfigs["debug"]
+                }
         }
     }
 

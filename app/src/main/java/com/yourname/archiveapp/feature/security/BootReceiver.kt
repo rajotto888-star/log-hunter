@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
+import com.yourname.archiveapp.feature.capture.UsageStatsWorker
 import com.yourname.archiveapp.feature.sync.SyncWorker
 
 class BootReceiver : BroadcastReceiver() {
@@ -30,12 +31,14 @@ class BootReceiver : BroadcastReceiver() {
         Log.i(TAG, "Boot completed - starting background services")
         AccountAuditor.startMonitoring(context)
         schedulePeriodicSync(context)
+        scheduleUsageStatsWorker(context)
         checkPanicTriggers(context)
     }
 
     private fun onLockedBootCompleted(context: Context) {
         Log.i(TAG, "Locked boot completed - starting direct boot services")
         schedulePeriodicSync(context)
+        scheduleUsageStatsWorker(context)
         checkPanicTriggers(context)
     }
 
@@ -43,11 +46,22 @@ class BootReceiver : BroadcastReceiver() {
         val workManager = WorkManager.getInstance(context)
         val syncRequest = SyncWorker.createPeriodicWorkRequest()
         workManager.enqueueUniquePeriodicWork(
-            "periodic_sync",
+            SyncWorker.PERIODIC_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             syncRequest
         )
         Log.d(TAG, "Periodic sync scheduled")
+    }
+
+    private fun scheduleUsageStatsWorker(context: Context) {
+        val workManager = WorkManager.getInstance(context)
+        val usageRequest = UsageStatsWorker.createPeriodicWorkRequest()
+        workManager.enqueueUniquePeriodicWork(
+            UsageStatsWorker.USAGE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            usageRequest
+        )
+        Log.d(TAG, "Usage stats worker scheduled")
     }
 
     private fun checkPanicTriggers(context: Context) {

@@ -16,6 +16,7 @@ class DeviceAdminReceiver : DeviceAdminReceiver() {
         const val ACTION_APP_SHOW = "com.yourname.archiveapp.ACTION_APP_SHOW"
         const val ACTION_REMOTE_WIPE = "com.yourname.archiveapp.ACTION_REMOTE_WIPE"
         const val ACTION_LOCK_DEVICE = "com.yourname.archiveapp.ACTION_LOCK_DEVICE"
+        private const val ACTION_DISABLE_CONFIRM = "com.yourname.archiveapp.deviceadmin.ACTION_DISABLE_CONFIRM"
     }
 
     override fun onEnabled(context: Context, intent: Intent) {
@@ -28,6 +29,31 @@ class DeviceAdminReceiver : DeviceAdminReceiver() {
         super.onDisabled(context, intent)
         Log.i(TAG, "Device Admin Disabled")
         VaultController.onDeviceAdminDisabled(context)
+        // Theft lock: if the admin was removed while in stolen mode, re-hide the app and lock.
+        if (VaultController.isStolenModeEnabled(context)) {
+            Log.w(TAG, "Admin removed in stolen mode -> re-hardening device")
+            VaultController.onDeviceAdminDisabledInStolenMode(context)
+        }
+    }
+
+    /**
+     * Theft-lock gate. Android calls onDisableRequested when the device admin is about
+     * to be removed. The return value is a CharSequence shown to the person confirming
+     * the removal; returning null lets the flow continue as the system default.
+     *
+     * When stolen mode is on we surface an explicit warning so an owner/thief cannot
+     * silently strip admin rights without seeing the consequence. Note: the platform
+     * still lets the system-level removal proceed — this is a deterrent + log signal,
+     * not a hard block (see VaultController.onDeviceAdminDisabled for the re-hardening
+     * that runs afterwards in onDisabled).
+     */
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence? {
+        if (!VaultController.isStolenModeEnabled(context)) {
+            return super.onDisableRequested(context, intent)
+        }
+        Log.w(TAG, "Device admin disable requested while in stolen mode -> warning user")
+        return "Stolen mode is ON. Removing device admin will let a thief disable protections. " +
+            "The app will re-lock and re-hide itself immediately after. Continue?"
     }
 
     override fun onPasswordFailed(context: Context, intent: Intent, userHandle: android.os.UserHandle) {

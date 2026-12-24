@@ -49,3 +49,35 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 7
+
+      # ----------------------------------------------------------------------
+      # Release APK (signed) — only runs when signing secrets are configured.
+      # Required repo secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD,
+      #                        KEY_ALIAS, KEY_PASSWORD
+      # ----------------------------------------------------------------------
+      - name: Sign & Build Release APK
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+          echo "keyStorePath=release-keystore.jks" >> local.properties
+          echo "keyStorePassword=${KEYSTORE_PASSWORD}" >> local.properties
+          echo "keyAlias=${KEY_ALIAS}" >> local.properties
+          echo "keyPassword=${KEY_PASSWORD}" >> local.properties
+          echo "KEYSTORE_PATH=release-keystore.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+
+      - name: Build Signed Release APK
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Upload Signed Release APK
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
