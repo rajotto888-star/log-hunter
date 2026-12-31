@@ -12,8 +12,20 @@ interface ArchiveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRecord(record: ArchiveRecord)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfNew(record: ArchiveRecord): Long
+
     @Query("SELECT * FROM archive_records ORDER BY timestamp DESC")
     fun getAllRecords(): Flow<List<ArchiveRecord>>
+
+    @Query("SELECT COUNT(*) FROM archive_records")
+    fun getRecordCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM archive_records WHERE syncStatus = 'pending'")
+    fun getPendingCount(): Flow<Int>
+
+    @Query("SELECT * FROM archive_records ORDER BY timestamp DESC")
+    suspend fun getAllRecordsOnce(): List<ArchiveRecord>
 
     @Query("SELECT * FROM archive_records WHERE syncStatus = 'pending'")
     suspend fun getPendingSyncRecords(): List<ArchiveRecord>

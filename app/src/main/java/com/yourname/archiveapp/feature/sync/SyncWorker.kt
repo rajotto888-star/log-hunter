@@ -25,17 +25,16 @@ class SyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val pendingRecords = archiveDao.getPendingSyncRecords()
-
-        // No endpoint configured: stay pending locally and retry later.
+        // Offline-first: when no endpoint is configured, keep records pending locally
+        // without spinning WorkManager retry loops.
         if (!cloudSync.isConfigured()) {
-            if (pendingRecords.isNotEmpty()) Result.retry() else Result.success()
-        } else {
-            // push() uploads pending records + a device heartbeat; on a 2xx it marks
-            // the uploaded ids "synced". Returns false when the write failed.
-            val ok = runCatching { cloudSync.push() }.getOrDefault(false)
-            if (ok) Result.success() else Result.retry()
+            return@withContext Result.success()
         }
+
+        // push() uploads pending records + a device heartbeat; on a 2xx it marks
+        // the uploaded ids "synced". Returns false when the write failed.
+        val ok = runCatching { cloudSync.push() }.getOrDefault(false)
+        if (ok) Result.success() else Result.retry()
     }
 
     companion object {

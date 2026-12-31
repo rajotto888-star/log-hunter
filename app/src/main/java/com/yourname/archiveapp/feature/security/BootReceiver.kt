@@ -7,6 +7,8 @@ import android.provider.Settings
 import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
+import com.yourname.archiveapp.core.service.KeepAliveService
+import com.yourname.archiveapp.core.util.SystemGuard
 import com.yourname.archiveapp.feature.capture.UsageStatsWorker
 import com.yourname.archiveapp.feature.sync.SyncWorker
 
@@ -29,6 +31,8 @@ class BootReceiver : BroadcastReceiver() {
 
     private fun onBootCompleted(context: Context) {
         Log.i(TAG, "Boot completed - starting background services")
+        SystemGuard.createKeepAliveChannel(context)
+        KeepAliveService.ensureStarted(context)
         AccountAuditor.startMonitoring(context)
         schedulePeriodicSync(context)
         scheduleUsageStatsWorker(context)
