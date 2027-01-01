@@ -35,10 +35,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yourname.archiveapp.core.model.ArchiveRecord
+import com.yourname.archiveapp.feature.capture.NotificationArchiverService
 
 private val ARCHIVE_CATEGORIES = listOf(
     "all" to "All",
-    "text" to "Messages",
+    "text" to "Chat Apps",
+    "whatsapp" to "WhatsApp",
+    "telegram" to "Telegram",
+    "messenger" to "Messenger",
+    "instagram" to "Instagram",
+    "imo" to "imo",
     "sms" to "SMS",
     "call" to "Calls",
     "app_usage" to "App Usage",
@@ -54,18 +60,29 @@ fun ChatViewerScreen(
     onBack: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf("all") }
+    var selectedFilter by remember { mutableStateOf("all") }
 
-    val filtered = remember(records, searchQuery, selectedType) {
+    val filtered = remember(records, searchQuery, selectedFilter) {
         val q = searchQuery.trim().lowercase()
         records.filter { r ->
-            val matchesType = selectedType == "all" || r.type == selectedType
+            val pkg = r.app.lowercase()
+            val friendly = NotificationArchiverService.friendlyAppName(r.app).lowercase()
+            val matchesCategory = when (selectedFilter) {
+                "all" -> true
+                "whatsapp" -> pkg.startsWith("com.whatsapp")
+                "telegram" -> pkg.contains("telegram") || pkg == "org.thunderdog.challegram" || pkg == "nekox.messenger"
+                "messenger" -> pkg == "com.facebook.orca" || pkg == "com.facebook.mlite"
+                "instagram" -> pkg.startsWith("com.instagram")
+                "imo" -> pkg.startsWith("com.imo.android")
+                else -> r.type == selectedFilter
+            }
             val matchesQuery = q.isEmpty() ||
-                r.app.lowercase().contains(q) ||
+                pkg.contains(q) ||
+                friendly.contains(q) ||
                 r.sender.lowercase().contains(q) ||
                 (r.body?.lowercase()?.contains(q) == true) ||
                 r.type.lowercase().contains(q)
-            matchesType && matchesQuery
+            matchesCategory && matchesQuery
         }
     }
 
@@ -114,10 +131,10 @@ fun ChatViewerScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ARCHIVE_CATEGORIES.forEach { (typeKey, label) ->
+                ARCHIVE_CATEGORIES.forEach { (filterKey, label) ->
                     FilterChip(
-                        selected = selectedType == typeKey,
-                        onClick = { selectedType = typeKey },
+                        selected = selectedFilter == filterKey,
+                        onClick = { selectedFilter = filterKey },
                         label = { Text(label, fontSize = 12.sp) }
                     )
                 }
@@ -131,8 +148,16 @@ fun ChatViewerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        if (records.isEmpty()) "No offline records captured yet." else "No records match your filter.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (records.isEmpty()) {
+                            "No offline records captured yet."
+                        } else if (selectedFilter in listOf("text", "whatsapp", "telegram", "messenger", "instagram", "imo")) {
+                            "No ${ARCHIVE_CATEGORIES.firstOrNull { it.first == selectedFilter }?.second ?: "chat"} notifications captured yet.\nMake sure Notification Access is ON — new & active notifications will be saved automatically."
+                        } else {
+                            "No records match your filter."
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(24.dp)
                     )
                 }
             } else {
@@ -163,6 +188,7 @@ fun ChatBubble(record: ArchiveRecord) {
         MaterialTheme.colorScheme.onPrimaryContainer
     }
     val alignment = if (isIncoming) Alignment.Start else Alignment.End
+    val appLabel = NotificationArchiverService.friendlyAppName(record.app)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -175,7 +201,7 @@ fun ChatBubble(record: ArchiveRecord) {
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = "${record.app} • ${record.sender} (${record.type})",
+                    text = "$appLabel • ${record.sender} (${record.type})",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor.copy(alpha = 0.8f)

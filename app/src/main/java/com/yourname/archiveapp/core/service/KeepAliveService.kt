@@ -65,6 +65,7 @@ class KeepAliveService : Service() {
                     .build()
                 startForeground(1, notification)
                 isRunning = true
+                isServiceRunning = true
             } catch (e: Exception) {
                 Log.w("KeepAlive", "Failed to start foreground", e)
             }
@@ -100,12 +101,16 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        isServiceRunning = false
         serviceScope.cancel()
         super.onDestroy()
     }
 
     companion object {
         const val CHANNEL_ID = "keep_alive"
+        @Volatile
+        var isServiceRunning = false
+            private set
 
         fun ensureStarted(context: Context) {
             try {

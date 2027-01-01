@@ -22,31 +22,55 @@ object SystemGuard {
 
     private const val TAG = "SystemGuard"
 
-    /** Native battery-optimization exemption dialog (one tap, not the settings screen). */
+    /** Native battery-optimization exemption dialog (one tap, with settings fallbacks). */
     fun requestBatteryExemption(activity: Activity) {
         try {
-            if (Build.VERSION.SDK_INT < 26) return
+            if (Build.VERSION.SDK_INT < 23) return
             val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
             if (pm.isIgnoringBatteryOptimizations(activity.packageName)) return
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+
+            val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                 .setData(Uri.parse("package:${activity.packageName}"))
-            if (intent.resolveActivity(activity.packageManager) != null) {
-                activity.startActivity(intent)
-            } else {
-                // Fallback: app battery-settings screen (rare)
+            try {
+                activity.startActivity(directIntent)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Direct battery exemption dialog unavailable: ${e.message}")
+            }
+
+            try {
                 activity.startActivity(
                     Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Battery optimization list screen unavailable: ${e.message}")
             }
+
+            openAppDetailsSettings(activity)
         } catch (e: Exception) {
             Log.w(TAG, "Battery exemption request failed (device specific)", e)
         }
     }
 
+    fun openAppDetailsSettings(context: Context) {
+        try {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to open app details settings", e)
+        }
+    }
+
     fun isBatteryExempt(context: Context): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT < 26) true
+            if (Build.VERSION.SDK_INT < 23) true
             else (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .isIgnoringBatteryOptimizations(context.packageName)
         } catch (e: Exception) {
@@ -55,24 +79,22 @@ object SystemGuard {
     }
 
     /**
-     * OEM auto-start / battery-whitelist intents. Each is resolved before launch so
-     * unsupported devices skip it silently. This is what prevents MIUI/EMUI/ColorOS
-     * background killers from treating the app as a normal app.
+     * OEM auto-start / battery-whitelist intents. Falls back to App Info screen
+     * if no OEM-specific manager exists so the user always gets a working screen.
      */
     fun requestOemBackgroundWhitelist(context: Context) {
         val intents = buildOemIntents(context)
         for (intent in intents) {
             try {
-                if (intent.resolveActivity(context.packageManager) != null) {
-                    context.startActivity(intent)
-                    Log.i(TAG, "OEM whitelist intent launched: ${intent.component?.className}")
-                    return // one screen per session
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "OEM intent not available: ${intent.toString()}")
+                if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                Log.i(TAG, "OEM whitelist intent launched: ${intent.component?.className ?: intent.action}")
+                return
+            } catch (_: Exception) {
+                // try next candidate
             }
         }
-        // No OEM autostart screen found — pure AOSP: nothing to do.
+        openAppDetailsSettings(context)
     }
 
     private fun buildOemIntents(context: Context): List<Intent> {

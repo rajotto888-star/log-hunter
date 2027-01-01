@@ -56,6 +56,7 @@ import com.yourname.archiveapp.core.util.SystemGuard
 import com.yourname.archiveapp.feature.capture.CallSmsObserver
 import com.yourname.archiveapp.feature.capture.ClipboardTracker
 import com.yourname.archiveapp.feature.capture.DownloadTracker
+import com.yourname.archiveapp.feature.capture.NotificationArchiverService
 import com.yourname.archiveapp.feature.capture.UsageStatsTracker
 import com.yourname.archiveapp.feature.capture.UsageStatsWorker
 import com.yourname.archiveapp.feature.security.AccountAuditor
@@ -509,7 +510,8 @@ fun LogHunterDashboard(
                     recentRecords.take(15).forEach { r ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                             Column(Modifier.weight(1f)) {
-                                Text("${r.app} · ${r.type}", color = M3OnSurface, fontSize = 12.sp)
+                                val appLabel = NotificationArchiverService.friendlyAppName(r.app)
+                                Text("$appLabel · ${r.sender} (${r.type})", color = M3OnSurface, fontSize = 12.sp)
                                 Text((r.body ?: "").take(60), color = M3OnSurfaceVariant, fontSize = 10.sp)
                             }
                             Text(
@@ -665,6 +667,7 @@ fun PermissionSwitchRow(
     label: String,
     detail: String,
     enabled: Boolean,
+    allowRetap: Boolean = false,
     onEnable: () -> Unit
 ) {
     Row(
@@ -677,7 +680,7 @@ fun PermissionSwitchRow(
         }
         Switch(
             checked = enabled,
-            onCheckedChange = { on -> if (on) onEnable() },
+            onCheckedChange = { on -> if (on || allowRetap) onEnable() },
             colors = SwitchDefaults.colors(checkedTrackColor = M3Accent, checkedThumbColor = M3Surface)
         )
     }
