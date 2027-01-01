@@ -86,4 +86,45 @@ class OfflineStorageTest {
         assertThat(parsed.getString("sha256")).isEqualTo(saved[0].sha256)
         assertThat(storageManager.vaultFilesBytes()).isGreaterThan(0L)
     }
+
+    @Test
+    fun saveRecord_preservesIncomingAndOutgoingDirections() = runBlocking {
+        val incoming = ArchiveRecord(
+            id = "evt_in_1",
+            timestamp = "2026-12-31T11:00:00+06:00",
+            app = "com.whatsapp",
+            sender = "Friend",
+            direction = "incoming",
+            type = "text",
+            body = "Hi!",
+            mediaPath = null,
+            simSlot = null,
+            durationSec = null,
+            urgent = false,
+            sha256 = "",
+            syncStatus = "pending"
+        )
+        val outgoing = ArchiveRecord(
+            id = "out_2",
+            timestamp = "2026-12-31T11:01:00+06:00",
+            app = "com.whatsapp",
+            sender = "Friend",
+            direction = "outgoing",
+            type = "text",
+            body = "Hello back!",
+            mediaPath = null,
+            simSlot = null,
+            durationSec = null,
+            urgent = false,
+            sha256 = "",
+            syncStatus = "pending"
+        )
+
+        assertThat(repository.saveRecord(incoming)).isTrue()
+        assertThat(repository.saveRecord(outgoing)).isTrue()
+
+        val all = repository.getAllRecordsSnapshot()
+        assertThat(all).hasSize(2)
+        assertThat(all.map { it.direction }).containsExactly("outgoing", "incoming")
+    }
 }

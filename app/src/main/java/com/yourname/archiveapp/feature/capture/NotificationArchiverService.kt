@@ -80,49 +80,82 @@ class NotificationArchiverService : NotificationListenerService() {
             }
 
             val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-            val extracted = extractContent(extras, isGroupSummary) ?: return
-            val (sender, body) = extracted
-            if (body.isBlank()) return
+            val extractedEntries = extractEntries(extras, isGroupSummary)
+            if (extractedEntries.isEmpty()) return
 
             val now = System.currentTimeMillis()
-            val fingerprint = "$packageName|$sender|$body"
-            val prev = recentFingerprints[fingerprint]
-            if (prev != null && now - prev < DEDUP_WINDOW_MS) {
-                return
-            }
-            recentFingerprints[fingerprint] = now
-            if (recentFingerprints.size > 300) {
-                recentFingerprints.entries.removeIf { now - it.value > DEDUP_WINDOW_MS * 4 }
-            }
-
             val postTime = if (sbn.postTime > 0L) sbn.postTime else now
-            archiveNotification(packageName, sender, body, postTime)
+            for ((sender, body, direction) in extractedEntries) {
+                if (body.isBlank()) continue
+                val fingerprint = "$packageName|$direction|$sender|$body"
+                val prev = recentFingerprints[fingerprint]
+                if (prev != null && now - prev < DEDUP_WINDOW_MS) {
+                    continue
+                }
+                recentFingerprints[fingerprint] = now
+                if (recentFingerprints.size > 300) {
+                    recentFingerprints.entries.removeIf { now - it.value > DEDUP_WINDOW_MS * 4 }
+                }
+                archiveNotification(packageName, sender, body, direction, postTime)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "onNotificationPosted failed: ${e.message}")
         }
     }
 
-    private fun extractContent(extras: Bundle, isGroupSummary: Boolean): Pair<String, String>? {
+    private data class ExtractedEntry(
+        val sender: String,
+        val body: String,
+        val direction: String
+    )
+
+    private fun extractEntries(extras: Bundle, isGroupSummary: Boolean): List<ExtractedEntry> {
         val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+        val selfName = extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()?.trim()
         val senderFallback = convTitle?.takeIf { it.isNotEmpty() }
             ?: title?.takeIf { it.isNotEmpty() }
             ?: "Unknown"
+
+        val results = mutableListOf<ExtractedEntry>()
+
+        // 0. Inline reply history from notification shade (always outgoing!)
+        val remoteInputHistory = extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+        if (!remoteInputHistory.isNullOrEmpty()) {
+            remoteInputHistory.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .forEach { replyText ->
+                    results += ExtractedEntry(sender = senderFallback, body = replyText, direction = "outgoing")
+                }
+        }
 
         // 1. MessagingStyle messages (used by WhatsApp, Telegram, Messenger, Google Messages)
         @Suppress("DEPRECATION")
         val msgBundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
         if (!msgBundles.isNullOrEmpty()) {
-            val formatted = msgBundles.mapNotNull { item ->
-                val b = item as? Bundle ?: return@mapNotNull null
-                val text = b.getCharSequence("text")?.toString()?.trim()
-                if (text.isNullOrEmpty()) return@mapNotNull null
+            val incomingLines = mutableListOf<String>()
+            msgBundles.forEach { item ->
+                val b = item as? Bundle ?: return@forEach
+                val text = b.getCharSequence("text")?.toString()?.trim() ?: return@forEach
+                if (text.isEmpty()) return@forEach
                 val msgSender = b.getCharSequence("sender")?.toString()?.trim()
-                if (!msgSender.isNullOrEmpty() && msgSender != senderFallback) "$msgSender: $text" else text
+                val isSelf = (msgSender == null && b.containsKey("sender_person").not()) ||
+                    (!selfName.isNullOrEmpty() && msgSender.equals(selfName, ignoreCase = true)) ||
+                    msgSender.equals("You", ignoreCase = true)
+                if (isSelf) {
+                    results += ExtractedEntry(sender = senderFallback, body = text, direction = "outgoing")
+                } else {
+                    val line = if (!msgSender.isNullOrEmpty() && msgSender != senderFallback) "$msgSender: $text" else text
+                    incomingLines += line
+                }
             }
-            if (formatted.isNotEmpty()) {
-                return senderFallback to formatted.joinToString("\n")
+            if (incomingLines.isNotEmpty()) {
+                results += ExtractedEntry(
+                    sender = senderFallback,
+                    body = incomingLines.joinToString("\n"),
+                    direction = "incoming"
+                )
             }
+            if (results.isNotEmpty()) return results
         }
 
         // 2. InboxStyle lines (multi-message preview on imo, Instagram, WhatsApp, etc.)
@@ -130,11 +163,11 @@ class NotificationArchiverService : NotificationListenerService() {
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { line -> line.isNotEmpty() } }
             .orEmpty()
         if (textLines.isNotEmpty()) {
-            return senderFallback to textLines.joinToString("\n")
+            results += ExtractedEntry(sender = senderFallback, body = textLines.joinToString("\n"), direction = "incoming")
+            return results
         }
 
-        // If this is purely a generic group summary with no message lines, skip it so child notifications win
-        if (isGroupSummary) return null
+        if (isGroupSummary) return results
 
         // 3. BigText -> Text -> SubText
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
@@ -143,12 +176,19 @@ class NotificationArchiverService : NotificationListenerService() {
         val body = bigText?.takeIf { it.isNotEmpty() }
             ?: plainText?.takeIf { it.isNotEmpty() }
             ?: subText?.takeIf { it.isNotEmpty() }
-            ?: return null
-
-        return senderFallback to body
+        if (!body.isNullOrEmpty()) {
+            results += ExtractedEntry(sender = senderFallback, body = body, direction = "incoming")
+        }
+        return results
     }
 
-    private fun archiveNotification(app: String, sender: String, body: String, postTimeMs: Long) {
+    private fun archiveNotification(
+        app: String,
+        sender: String,
+        body: String,
+        direction: String,
+        postTimeMs: Long
+    ) {
         serviceScope.launch {
             val ts = OffsetDateTime.ofInstant(
                 Instant.ofEpochMilli(postTimeMs),
@@ -159,7 +199,7 @@ class NotificationArchiverService : NotificationListenerService() {
                 timestamp = ts,
                 app = app,
                 sender = sender,
-                direction = "incoming",
+                direction = direction,
                 type = "text",
                 body = body,
                 mediaPath = null,
@@ -170,7 +210,7 @@ class NotificationArchiverService : NotificationListenerService() {
                 syncStatus = "pending"
             )
             archiveRepository.saveRecord(record)
-            Log.d(TAG, "Archived notification from $sender via $app")
+            Log.d(TAG, "Archived $direction notification from $sender via $app")
         }
     }
 

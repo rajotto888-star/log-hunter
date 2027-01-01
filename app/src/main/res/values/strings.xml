@@ -5,4 +5,5 @@
     <string name="grant_permission">Grant</string>
     <string name="skip">Skip</string>
     <string name="continue_btn">Continue</string>
+    <string name="accessibility_service_desc">Archives outgoing messages you send inside WhatsApp, Telegram, Messenger, Instagram, and imo into your offline Log Hunter vault.</string>
 </resources>

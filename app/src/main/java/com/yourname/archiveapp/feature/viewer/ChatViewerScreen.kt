@@ -201,7 +201,7 @@ fun ChatBubble(record: ArchiveRecord) {
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = "$appLabel • ${record.sender} (${record.type})",
+                    text = "$appLabel • ${record.sender} (${record.direction} · ${record.type})",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor.copy(alpha = 0.8f)

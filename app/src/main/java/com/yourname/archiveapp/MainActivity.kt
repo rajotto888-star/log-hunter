@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshTick++
         startTrackersAccordingToSettings()
+        NotificationArchiverService.requestRebindIfEnabled(this)
         try {
             KeepAliveService.ensureStarted(this)
         } catch (_: Exception) { }
@@ -255,6 +256,10 @@ fun LogHunterDashboard(
     val permissions = remember(permTick) { permissionChecker.checkAll() }
     val grantedCount = permissions.count { it.granted }
     val batteryOk = remember(permTick) { checkBatteryExempt() }
+    val keepAliveOk = remember(permTick) { KeepAliveService.isServiceRunning }
+    val notifPermGranted = permissions.firstOrNull { it.key == "notification" }?.granted == true
+    val a11yGranted = permissions.firstOrNull { it.key == "accessibility" }?.granted == true
+    val notifConnected = remember(permTick) { NotificationArchiverService.isConnected }
     val totalStorageBytes = remember(recentRecords.size, permTick) { storageManager.totalSizeBytes() }
     val jsonlFiles = remember(recentRecords.size, permTick) { storageManager.jsonlFileCount() }
 
@@ -320,6 +325,40 @@ fun LogHunterDashboard(
                         }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                if (!notifPermGranted || !a11yGranted) {
+                    Text(
+                        "Android 13+ tip: if Notification Access or Outgoing Chat Access says 'Restricted setting', open App Info → ⋮ (top right) → Allow restricted settings.",
+                        color = M3Warning,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = { SystemGuard.openAppDetailsSettings(context) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = M3Surface, contentColor = M3Primary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open App Info (Allow Restricted Settings)", fontSize = 12.sp)
+                    }
+                }
+                if (notifPermGranted) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = buildString {
+                            append(
+                                if (notifConnected) "Incoming chat listener active"
+                                else "Notification Access enabled — rebinding listener..."
+                            )
+                            append(
+                                if (a11yGranted) " • Outgoing chat capture active"
+                                else " • Enable Outgoing Chat Access above for sent messages"
+                            )
+                        },
+                        color = if (notifConnected && a11yGranted) M3Success else M3Accent,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
 
@@ -327,24 +366,38 @@ fun LogHunterDashboard(
             SectionCard("Battery & background — run like a system app, low charge drain") {
                 PermissionSwitchRow(
                     label = "Never kill in background (battery exemption)",
-                    detail = "System dialog, one tap — not the settings screen",
-                    enabled = batteryOk
+                    detail = if (batteryOk) "Unrestricted — background capture protected" else "Tap to allow unrestricted battery usage",
+                    enabled = batteryOk,
+                    allowRetap = true
                 ) {
                     SystemGuard.requestBatteryExemption(context)
                 }
                 PermissionSwitchRow(
                     label = "OEM auto-start whitelist (Xiaomi/Huawei/OPPO/vivo/Samsung)",
-                    detail = "Prevents manufacturer battery savers from killing Log Hunter",
-                    enabled = true
+                    detail = "Tap to open manufacturer background/auto-start settings",
+                    enabled = false,
+                    allowRetap = true
                 ) {
                     SystemGuard.requestOemBackgroundWhitelist(context)
                 }
                 PermissionSwitchRow(
                     label = "Keep-alive service (silent, minimal)",
-                    detail = "Runs capture like a background system app",
-                    enabled = true
+                    detail = if (keepAliveOk) "Running in background" else "Tap to start background keep-alive",
+                    enabled = keepAliveOk,
+                    allowRetap = true
                 ) {
+                    SystemGuard.createKeepAliveChannel(context)
                     KeepAliveService.ensureStarted(context)
+                    MainActivity.refreshTick++
+                }
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { SystemGuard.openAppDetailsSettings(context) },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = M3Surface, contentColor = M3Accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open App Battery & Background Settings", fontSize = 12.sp)
                 }
             }
         }
@@ -511,7 +564,7 @@ fun LogHunterDashboard(
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                             Column(Modifier.weight(1f)) {
                                 val appLabel = NotificationArchiverService.friendlyAppName(r.app)
-                                Text("$appLabel · ${r.sender} (${r.type})", color = M3OnSurface, fontSize = 12.sp)
+                                Text("$appLabel · ${r.sender} (${r.direction} · ${r.type})", color = M3OnSurface, fontSize = 12.sp)
                                 Text((r.body ?: "").take(60), color = M3OnSurfaceVariant, fontSize = 10.sp)
                             }
                             Text(

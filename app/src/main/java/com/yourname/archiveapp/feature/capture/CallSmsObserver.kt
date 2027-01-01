@@ -180,12 +180,25 @@ class CallSmsObserver @Inject constructor(
                         val smsType = if (typeIdx != -1) it.getInt(typeIdx) else 0
                         val dateMs = if (dateIdx != -1) it.getLong(dateIdx) else System.currentTimeMillis()
 
+                        if (smsType == Telephony.Sms.MESSAGE_TYPE_DRAFT) {
+                            if (dateMs > lastDate) lastDate = dateMs
+                            continue
+                        }
+
+                        val direction = when (smsType) {
+                            Telephony.Sms.MESSAGE_TYPE_SENT,
+                            Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+                            Telephony.Sms.MESSAGE_TYPE_QUEUED,
+                            Telephony.Sms.MESSAGE_TYPE_FAILED -> "outgoing"
+                            else -> "incoming"
+                        }
+
                         val record = ArchiveRecord(
-                            id = "sms_${rowId}_$dateMs",
+                            id = "sms_${rowId}_${direction}_$dateMs",
                             timestamp = formatTimestamp(dateMs),
                             app = "TelephonySms",
                             sender = address,
-                            direction = if (smsType == Telephony.Sms.MESSAGE_TYPE_SENT) "outgoing" else "incoming",
+                            direction = direction,
                             type = "sms",
                             body = body,
                             mediaPath = null,

@@ -1,5 +1,6 @@
 package com.yourname.archiveapp.core.util
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
@@ -8,8 +9,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.yourname.archiveapp.feature.capture.OutgoingChatAccessibilityService
 import com.yourname.archiveapp.feature.security.DeviceAdminReceiver
 
 data class PermissionItem(
@@ -43,6 +46,7 @@ class PermissionChecker(private val context: Context) {
             ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 
         val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(context).contains(pkg)
+        val accessibilityEnabled = isAccessibilityServiceEnabled()
 
         return listOf(
             PermissionItem(
@@ -50,16 +54,20 @@ class PermissionChecker(private val context: Context) {
                 opMode(AppOpsManager.OPSTR_GET_USAGE_STATS), required = true, inApp = false
             ),
             PermissionItem(
-                "notification", "Notification Access", "Capture messages from apps",
+                "notification", "Notification Access", "Incoming messages & quick replies",
                 listenerEnabled, required = true, inApp = false
             ),
             PermissionItem(
-                "sms", "SMS Access", "Archive SMS",
+                "accessibility", "Outgoing Chat Access", "Outgoing sent messages in chat apps",
+                accessibilityEnabled, required = false, inApp = false
+            ),
+            PermissionItem(
+                "sms", "SMS Access", "Incoming & outgoing SMS",
                 permGranted(Manifest.permission.RECEIVE_SMS) || permGranted(Manifest.permission.READ_SMS),
                 required = true, inApp = true
             ),
             PermissionItem(
-                "call_log", "Call History", "Archive call log",
+                "call_log", "Call History", "Incoming & outgoing calls",
                 permGranted(Manifest.permission.READ_CALL_LOG), required = true, inApp = true
             ),
             PermissionItem(
@@ -77,6 +85,21 @@ class PermissionChecker(private val context: Context) {
                 required = false, inApp = true
             )
         )
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        if (OutgoingChatAccessibilityService.isConnected) return true
+        return try {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+            val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            val targetName = OutgoingChatAccessibilityService::class.java.name
+            enabledServices.any {
+                val svc = it.resolveInfo?.serviceInfo
+                svc?.packageName == context.packageName && svc.name == targetName
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Permissions for one item that can be requested in-app (runtime dialog). */
@@ -108,6 +131,7 @@ class PermissionChecker(private val context: Context) {
     fun intentFor(key: String): Pair<String, String?> = when (key) {
         "usage_stats" -> Settings.ACTION_USAGE_ACCESS_SETTINGS to null
         "notification" -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS to null
+        "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS to null
         "device_admin" -> DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN to null
         else -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS to "package:${context.packageName}"
     }
