@@ -45,7 +45,7 @@ class OfflineStorageTest {
     }
 
     @Test
-    fun saveRecord_persistsToRoomAndJsonl_andDeduplicatesById() = runBlocking {
+    fun saveRecord_persistsToRoomAndJsonl_andDeduplicatesById(): Unit = runBlocking {
         val record = ArchiveRecord(
             id = "sms_101_1700000000000",
             timestamp = "2026-12-31T10:15:30+06:00",
@@ -88,7 +88,7 @@ class OfflineStorageTest {
     }
 
     @Test
-    fun saveRecord_preservesIncomingAndOutgoingDirections() = runBlocking {
+    fun saveRecord_preservesIncomingAndOutgoingDirections(): Unit = runBlocking {
         val incoming = ArchiveRecord(
             id = "evt_in_1",
             timestamp = "2026-12-31T11:00:00+06:00",
