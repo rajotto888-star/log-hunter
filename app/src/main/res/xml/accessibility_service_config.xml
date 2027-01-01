@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeViewTextChanged|typeViewClicked|typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_desc"
+    android:notificationTimeout="80"
+    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,org.telegram.messenger.web,org.thunderdog.challegram,org.telegram.plus,nekox.messenger,com.facebook.orca,com.facebook.mlite,com.instagram.android,com.instagram.lite,com.imo.android.imoim,com.imo.android.imoimlite,com.imo.android.imoimbeta,com.imo.android.imoimhd,org.thoughtcrime.securesms,com.viber.voip,com.discord,com.snapchat.android,jp.naver.line.android,com.google.android.apps.messaging,com.samsung.android.messaging" />

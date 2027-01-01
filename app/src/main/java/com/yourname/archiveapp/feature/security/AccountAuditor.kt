@@ -1,34 +1,51 @@
 package com.yourname.archiveapp.feature.security
 
 import android.accounts.AccountManager
+import android.accounts.OnAccountsUpdateListener
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
-import com.yourname.archiveapp.core.data.local.ArchiveDao
+import com.yourname.archiveapp.core.data.ArchiveRepository
 import com.yourname.archiveapp.core.model.ArchiveRecord
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.*
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class AccountAuditor @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val archiveDao: ArchiveDao
+    private val archiveRepository: ArchiveRepository
 ) {
-    private val accountManager = AccountManager.get(context)
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val accountManager by lazy { AccountManager.get(context) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
+    private var listener: OnAccountsUpdateListener? = null
+
+    @Synchronized
     fun startAccountAudit() {
-        accountManager.addOnAccountsUpdatedListener({ accounts ->
+        if (listener != null) return
+        val newListener = OnAccountsUpdateListener { accounts ->
             scope.launch {
-                val enabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .getBoolean(KEY_ENABLED, false)
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val enabled = prefs.getBoolean(KEY_ENABLED, true)
                 if (!enabled) return@launch
 
-                val accountDetails = accounts?.joinToString { "${it.type}:${it.name}" } ?: "None"
+                val accountDetails = accounts
+                    ?.sortedBy { "${it.type}:${it.name}" }
+                    ?.joinToString { "${it.type}:${it.name}" }
+                    ?: "None"
+
+                val lastSnapshot = prefs.getString(KEY_LAST_ACCOUNTS, null)
+                if (lastSnapshot == accountDetails) return@launch
+                prefs.edit().putString(KEY_LAST_ACCOUNTS, accountDetails).apply()
+
                 Log.i("AccountAuditor", "Account change detected: $accountDetails")
 
                 val record = ArchiveRecord(
@@ -46,14 +63,31 @@ class AccountAuditor @Inject constructor(
                     sha256 = "",
                     syncStatus = "pending"
                 )
-                archiveDao.insertRecord(record)
+                archiveRepository.saveRecord(record)
             }
-        }, null, true)
+        }
+        try {
+            accountManager.addOnAccountsUpdatedListener(
+                newListener,
+                Handler(Looper.getMainLooper()),
+                true
+            )
+            listener = newListener
+        } catch (e: SecurityException) {
+            Log.w("AccountAuditor", "Account audit permission missing: ${e.message}")
+        }
+    }
+
+    @Synchronized
+    fun stopAccountAudit() {
+        listener?.let { runCatching { accountManager.removeOnAccountsUpdatedListener(it) } }
+        listener = null
     }
 
     companion object {
         private const val PREFS = "security_prefs"
         private const val KEY_ENABLED = "account_auditor_enabled"
+        private const val KEY_LAST_ACCOUNTS = "last_account_snapshot"
 
         @JvmStatic
         fun startMonitoring(context: Context) {

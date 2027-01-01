@@ -168,9 +168,12 @@ class CloudSyncService @Inject constructor(
     }
 
     private fun batteryLevel(): Int {
-        val b = context.registerReceiver(
-            null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED
-        ) ?: return -1
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(null, filter)
+        } ?: return -1
         val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
         return if (level < 0 || scale <= 0) -1 else (level * 100 / scale)

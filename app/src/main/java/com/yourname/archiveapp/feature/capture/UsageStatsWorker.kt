@@ -9,8 +9,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import javax.inject.Inject
-import javax.inject.Singleton
 import java.util.concurrent.TimeUnit
 
 /**
@@ -18,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * window even while the app UI is closed. Survives OEM background killers
  * because it rides WorkManager (not a self-managed timer).
  *
- * Window state: [KEY_LAST_TRACKED_MS] is persisted in work data so a restart
+ * Window state: [KEY_LAST_TRACKED_MS] is persisted in SharedPreferences so a restart
  * never re-archives the same span twice.
  */
 @HiltWorker
@@ -29,8 +27,6 @@ class UsageStatsWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
-        // Persist window state in SharedPreferences (durable across WorkManager
-        // output-data resets / OEM kills). A restart never re-archives the same span.
         val prefs = context.getSharedPreferences("usage_stats_state", Context.MODE_PRIVATE)
         val lastTrackedMs = prefs.getLong(KEY_LAST_TRACKED_MS, 0L)
         val now = System.currentTimeMillis()

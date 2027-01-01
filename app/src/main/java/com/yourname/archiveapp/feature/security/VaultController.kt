@@ -41,6 +41,8 @@ class VaultController @Inject constructor(
     private val KEY_CLIPBOARD_MONITOR = booleanPreferencesKey("clipboard_monitor_enabled")
     private val KEY_APP_USAGE_TRACKER = booleanPreferencesKey("app_usage_tracker_enabled")
     private val KEY_DOWNLOAD_TRACKER = booleanPreferencesKey("download_tracker_enabled")
+    private val KEY_CALL_SMS_TRACKER = booleanPreferencesKey("call_sms_tracker_enabled")
+    private val KEY_CAPTURE_ALL_NOTIFS = booleanPreferencesKey("capture_all_notifications")
     private val KEY_AUTO_SYNC = booleanPreferencesKey("auto_sync_enabled")
     private val KEY_SYNC_INTERVAL_MIN = intPreferencesKey("sync_interval_minutes")
     private val KEY_STOLEN_MODE = booleanPreferencesKey("stolen_mode_enabled")
@@ -58,6 +60,8 @@ class VaultController @Inject constructor(
                 "clipboard_monitor" to (prefs[KEY_CLIPBOARD_MONITOR] ?: false),
                 "app_usage_tracker" to (prefs[KEY_APP_USAGE_TRACKER] ?: false),
                 "download_tracker" to (prefs[KEY_DOWNLOAD_TRACKER] ?: false),
+                "call_sms_tracker" to (prefs[KEY_CALL_SMS_TRACKER] ?: true),
+                "capture_all_notifications" to (prefs[KEY_CAPTURE_ALL_NOTIFS] ?: false),
                 "auto_sync" to (prefs[KEY_AUTO_SYNC] ?: true),
                 "stolen_mode" to (prefs[KEY_STOLEN_MODE] ?: false),
                 "device_admin_active" to isDeviceAdminActive()
@@ -114,6 +118,16 @@ class VaultController @Inject constructor(
 
     fun setDownloadTrackerEnabled(enabled: Boolean) {
         scope.launch { dataStore.edit { it[KEY_DOWNLOAD_TRACKER] = enabled } }
+    }
+
+    fun setCallSmsTrackerEnabled(enabled: Boolean) {
+        scope.launch { dataStore.edit { it[KEY_CALL_SMS_TRACKER] = enabled } }
+    }
+
+    fun setCaptureAllNotifications(enabled: Boolean) {
+        scope.launch { dataStore.edit { it[KEY_CAPTURE_ALL_NOTIFS] = enabled } }
+        context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("capture_all_notifications", enabled).apply()
     }
 
     fun setAutoSyncEnabled(enabled: Boolean) {

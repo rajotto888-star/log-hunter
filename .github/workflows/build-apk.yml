@@ -56,26 +56,31 @@ jobs:
       #                        KEY_ALIAS, KEY_PASSWORD
       # ----------------------------------------------------------------------
       - name: Sign & Build Release APK
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > release-keystore.jks
-          echo "keyStorePath=release-keystore.jks" >> local.properties
-          echo "keyStorePassword=${KEYSTORE_PASSWORD}" >> local.properties
-          echo "keyAlias=${KEY_ALIAS}" >> local.properties
-          echo "keyPassword=${KEY_PASSWORD}" >> local.properties
-          echo "KEYSTORE_PATH=release-keystore.jks" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+            echo "keyStorePath=release-keystore.jks" >> local.properties
+            echo "keyStorePassword=${KEYSTORE_PASSWORD}" >> local.properties
+            echo "keyAlias=${KEY_ALIAS}" >> local.properties
+            echo "keyPassword=${KEY_PASSWORD}" >> local.properties
+            echo "KEYSTORE_PATH=release-keystore.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+          fi
 
       - name: Build Signed Release APK
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Upload Signed Release APK
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: app-release
